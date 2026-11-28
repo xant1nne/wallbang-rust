@@ -1,14 +1,15 @@
 [workspace]
 resolver = "2"
+exclude = ["beta"]
 members = [
-    "config",
-    "core",
-    "render",
-    "feature",
-    "resources",
-    "lua",
+    "src/config",
+    "src/core",
+    "src/render",
+    "src/feature",
+    "src/resources",
+    "src/lua",
     "loader",
-    "app",
+    "src/app",
 ]
 
 [workspace.package]
@@ -45,12 +46,12 @@ windows = { version = "0.62", features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 mlua = { version = "0.12", features = ["luajit52", "vendored", "send"] }
-wallbang_config = { path = "config" }
-wallbang_core = { path = "core" }
-wallbang_render = { path = "render" }
-wallbang_feature = { path = "feature" }
-wallbang_resources = { path = "resources" }
-wallbang_lua = { path = "lua" }
+wallbang_config = { path = "src/config" }
+wallbang_core = { path = "src/core" }
+wallbang_render = { path = "src/render" }
+wallbang_feature = { path = "src/feature" }
+wallbang_resources = { path = "src/resources" }
+wallbang_lua = { path = "src/lua" }
 
 [profile.release]
 opt-level = 3

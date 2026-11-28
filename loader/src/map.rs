@@ -1,12 +1,7 @@
 // Config block: PE64 mapping uses fixed Win32 allocation flags (MEM_COMMIT | MEM_RESERVE,
 // PAGE_EXECUTE_READWRITE) and the standard PE directory indexes; no external config is read.
 
-use std::{
-    ffi::CString,
-    fmt,
-    mem::size_of,
-    ptr,
-};
+use std::{ffi::CString, fmt, mem::size_of, ptr};
 
 use windows::Win32::{
     Foundation::HANDLE,
@@ -73,7 +68,9 @@ impl std::error::Error for MapError {}
 
 /// Read a `Copy` struct from possibly unaligned PE bytes.
 unsafe fn read_struct<T: Copy>(bytes: &[u8], offset: usize) -> Result<T, MapError> {
-    let end = offset.checked_add(size_of::<T>()).ok_or(MapError::InvalidPe)?;
+    let end = offset
+        .checked_add(size_of::<T>())
+        .ok_or(MapError::InvalidPe)?;
     if end > bytes.len() {
         return Err(MapError::InvalidPe);
     }
@@ -188,19 +185,33 @@ pub unsafe fn find_export_rva(dll_bytes: &[u8], wanted: &str) -> Option<u64> {
     let ordinals = read_u32(36)?;
 
     for index in 0..name_count {
-        let name_entry_offset = rva_to_offset(u64::from(names) + u64::from(index) * 4, &sections, headers_size)?;
+        let name_entry_offset = rva_to_offset(
+            u64::from(names) + u64::from(index) * 4,
+            &sections,
+            headers_size,
+        )?;
         let name_rva = read_struct::<u32>(dll_bytes, name_entry_offset).ok()? as u64;
         let name_offset = rva_to_offset(name_rva, &sections, headers_size)?;
         if read_cstr(dll_bytes, name_offset)? != wanted.as_bytes() {
             continue;
         }
-        let ordinal_offset = rva_to_offset(u64::from(ordinals) + u64::from(index) * 2, &sections, headers_size)?;
+        let ordinal_offset = rva_to_offset(
+            u64::from(ordinals) + u64::from(index) * 2,
+            &sections,
+            headers_size,
+        )?;
         let ordinal = read_struct::<u16>(dll_bytes, ordinal_offset).ok()? as u32;
         if ordinal >= function_count {
             return None;
         }
-        let function_offset = rva_to_offset(u64::from(functions) + u64::from(ordinal) * 4, &sections, headers_size)?;
-        return read_struct::<u32>(dll_bytes, function_offset).ok().map(u64::from);
+        let function_offset = rva_to_offset(
+            u64::from(functions) + u64::from(ordinal) * 4,
+            &sections,
+            headers_size,
+        )?;
+        return read_struct::<u32>(dll_bytes, function_offset)
+            .ok()
+            .map(u64::from);
     }
     None
 }
@@ -235,20 +246,26 @@ pub unsafe fn map_image(handle: HANDLE, dll_bytes: &[u8]) -> Result<MappedImage,
     let sections_offset = nt_offset
         .checked_add(4)
         .and_then(|value| value.checked_add(size_of::<IMAGE_FILE_HEADER>()))
-        .and_then(|value| {
-            value.checked_add(usize::from(nt.FileHeader.SizeOfOptionalHeader))
-        })
+        .and_then(|value| value.checked_add(usize::from(nt.FileHeader.SizeOfOptionalHeader)))
         .ok_or(MapError::InvalidPe)?;
     let section_count = usize::from(nt.FileHeader.NumberOfSections);
     let mut sections = Vec::with_capacity(section_count);
     for index in 0..section_count {
         let offset = sections_offset
-            .checked_add(index.checked_mul(size_of::<IMAGE_SECTION_HEADER>()).ok_or(MapError::InvalidPe)?)
+            .checked_add(
+                index
+                    .checked_mul(size_of::<IMAGE_SECTION_HEADER>())
+                    .ok_or(MapError::InvalidPe)?,
+            )
             .ok_or(MapError::InvalidPe)?;
         sections.push(read_struct::<IMAGE_SECTION_HEADER>(dll_bytes, offset)?);
     }
     let section_table_end = sections_offset
-        .checked_add(section_count.checked_mul(size_of::<IMAGE_SECTION_HEADER>()).ok_or(MapError::InvalidPe)?)
+        .checked_add(
+            section_count
+                .checked_mul(size_of::<IMAGE_SECTION_HEADER>())
+                .ok_or(MapError::InvalidPe)?,
+        )
         .ok_or(MapError::InvalidPe)?;
 
     let remote_base = VirtualAllocEx(
@@ -285,8 +302,12 @@ pub unsafe fn map_image(handle: HANDLE, dll_bytes: &[u8]) -> Result<MappedImage,
             continue; // VirtualAllocEx memory is already zero-filled.
         }
         let raw_offset = section.PointerToRawData as usize;
-        let raw_end = raw_offset.checked_add(raw_size).ok_or(MapError::InvalidPe)?;
-        let data = image_bytes.get(raw_offset..raw_end).ok_or(MapError::InvalidPe)?;
+        let raw_end = raw_offset
+            .checked_add(raw_size)
+            .ok_or(MapError::InvalidPe)?;
+        let data = image_bytes
+            .get(raw_offset..raw_end)
+            .ok_or(MapError::InvalidPe)?;
         write_remote(handle, base + section.VirtualAddress as usize, data)?;
     }
 
@@ -298,7 +319,8 @@ pub unsafe fn map_image(handle: HANDLE, dll_bytes: &[u8]) -> Result<MappedImage,
         let reloc_end = u64::from(reloc.VirtualAddress) + u64::from(reloc.Size);
         let mut block_rva = u64::from(reloc.VirtualAddress);
         while block_rva + size_of::<IMAGE_BASE_RELOCATION>() as u64 <= reloc_end {
-            let block_offset = rva_to_offset(block_rva, &sections, headers_size).ok_or(MapError::Reloc)?;
+            let block_offset =
+                rva_to_offset(block_rva, &sections, headers_size).ok_or(MapError::Reloc)?;
             let block: IMAGE_BASE_RELOCATION =
                 read_struct(&image_bytes, block_offset).map_err(|_| MapError::Reloc)?;
             if block.SizeOfBlock < 8 || block_rva + u64::from(block.SizeOfBlock) > reloc_end {
@@ -318,10 +340,10 @@ pub unsafe fn map_image(handle: HANDLE, dll_bytes: &[u8]) -> Result<MappedImage,
                 }
 
                 let target_rva = u64::from(block.VirtualAddress) + offset_in_page;
-                let target_offset = rva_to_offset(target_rva, &sections, headers_size)
-                    .ok_or(MapError::Reloc)?;
-                let value: u64 = read_struct(&image_bytes, target_offset)
-                    .map_err(|_| MapError::Reloc)?;
+                let target_offset =
+                    rva_to_offset(target_rva, &sections, headers_size).ok_or(MapError::Reloc)?;
+                let value: u64 =
+                    read_struct(&image_bytes, target_offset).map_err(|_| MapError::Reloc)?;
                 let patched = value.wrapping_add(delta);
                 patch_u64(&mut image_bytes, target_offset, patched).map_err(|_| MapError::Reloc)?;
                 write_remote(handle, base + target_rva as usize, &patched.to_le_bytes())
@@ -347,8 +369,8 @@ pub unsafe fn map_image(handle: HANDLE, dll_bytes: &[u8]) -> Result<MappedImage,
                 break; // null terminator of the descriptor array
             }
 
-            let name_offset =
-                rva_to_offset(u64::from(descriptor.Name), &sections, headers_size).ok_or(MapError::Import)?;
+            let name_offset = rva_to_offset(u64::from(descriptor.Name), &sections, headers_size)
+                .ok_or(MapError::Import)?;
             let dll_name = read_cstr(&image_bytes, name_offset).ok_or(MapError::Import)?;
             let dll_name = CString::new(dll_name).map_err(|_| MapError::Import)?;
             let name_ptr = PCSTR::from_raw(dll_name.as_ptr() as *const u8);
@@ -384,17 +406,14 @@ pub unsafe fn map_image(handle: HANDLE, dll_bytes: &[u8]) -> Result<MappedImage,
                     let ordinal = (value & 0xFFFF) as usize;
                     GetProcAddress(module, PCSTR::from_raw(ordinal as *const u8))
                 } else {
-                    let name_offset = rva_to_offset(value, &sections, headers_size)
-                        .ok_or(MapError::Import)?;
+                    let name_offset =
+                        rva_to_offset(value, &sections, headers_size).ok_or(MapError::Import)?;
                     // IMAGE_IMPORT_BY_NAME: u16 hint followed by a NUL-terminated name.
-                    let function_name = read_cstr(&image_bytes, name_offset + 2)
-                        .ok_or(MapError::Import)?;
+                    let function_name =
+                        read_cstr(&image_bytes, name_offset + 2).ok_or(MapError::Import)?;
                     let function_name =
                         CString::new(function_name).map_err(|_| MapError::Import)?;
-                    GetProcAddress(
-                        module,
-                        PCSTR::from_raw(function_name.as_ptr() as *const u8),
-                    )
+                    GetProcAddress(module, PCSTR::from_raw(function_name.as_ptr() as *const u8))
                 };
                 let procedure = procedure.ok_or(MapError::Import)?;
 
@@ -420,9 +439,12 @@ pub unsafe fn map_image(handle: HANDLE, dll_bytes: &[u8]) -> Result<MappedImage,
     if tls_directory.VirtualAddress != 0
         && tls_directory.Size >= size_of::<IMAGE_TLS_DIRECTORY64>() as u32
     {
-        let directory_offset =
-            rva_to_offset(u64::from(tls_directory.VirtualAddress), &sections, headers_size)
-                .ok_or(MapError::Tls)?;
+        let directory_offset = rva_to_offset(
+            u64::from(tls_directory.VirtualAddress),
+            &sections,
+            headers_size,
+        )
+        .ok_or(MapError::Tls)?;
         let tls_dir: IMAGE_TLS_DIRECTORY64 =
             read_struct(&image_bytes, directory_offset).map_err(|_| MapError::Tls)?;
 

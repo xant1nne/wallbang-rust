@@ -1,0 +1,21 @@
+# Config block: isolated crate; deliberately not a member of the parent workspace.
+[package]
+name = "wallbang_world_beta"
+version = "0.1.0"
+edition = "2021"
+authors = ["Leek"]
+publish = false
+
+[workspace]
+
+[dependencies]
+parking_lot = "0.12"
+wallbang_config = { path = "../src/config" }
+wallbang_core = { path = "../src/core" }
+
+[dev-dependencies]
+wallbang_resources = { path = "../src/resources" }
+
+[patch.crates-io]
+parking_lot = { path = "../vendor/parking_lot-0.12.5" }
+parking_lot_core = { path = "../vendor/parking_lot_core-0.9.12" }

@@ -33,17 +33,17 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetClientRect,
     GetSystemMetrics, PeekMessageW, RegisterClassExW, SetProcessDPIAware, ShowWindow,
-    TranslateMessage, HTCLIENT, HTCAPTION, MSG, PM_REMOVE, SW_SHOW, WINDOW_EX_STYLE, WINDOW_STYLE,
-    WNDCLASSEXW, WM_DESTROY, WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONDOWN, WM_NCHITTEST, WM_QUIT,
-    WM_SIZE, WS_POPUP,
+    TranslateMessage, HTCAPTION, HTCLIENT, MSG, PM_REMOVE, SW_SHOW, WINDOW_EX_STYLE, WINDOW_STYLE,
+    WM_DESTROY, WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONDOWN, WM_NCHITTEST, WM_QUIT, WM_SIZE,
+    WNDCLASSEXW, WS_POPUP,
 };
 
 const WINDOW_W: i32 = 400;
 const WINDOW_H: i32 = 380;
 const TICK_SLEEP_MS: u64 = 8;
 const CLIENT_WAIT_MS: u32 = 120_000;
-const STEAM_PATH: &str =r"C:\Program Files (x86)\Steam\steam.exe";
-const LAUNCH_INSECURE:bool=true;
+const STEAM_PATH: &str = r"C:\Program Files (x86)\Steam\steam.exe";
+const LAUNCH_INSECURE: bool = true;
 const ERROR_LOG_NAME: &str = "wallbang-loader.log";
 const VK_ESCAPE: usize = 0x1B;
 
@@ -254,15 +254,30 @@ fn start_injection() {
             Err(error) => {
                 PROGRESS.store(0, Ordering::Relaxed);
                 FAILED.store(true, Ordering::Relaxed);
-                let log = std::env::current_exe().ok()
+                let log = std::env::current_exe()
+                    .ok()
                     .and_then(|path| path.parent().map(|dir| dir.join(ERROR_LOG_NAME)))
                     .unwrap_or_else(|| std::env::temp_dir().join(ERROR_LOG_NAME));
-                let report = format!("{:?}\nloader={}\n{error}\n", std::time::SystemTime::now(),
-                    std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default());
+                let report = format!(
+                    "{:?}\nloader={}\n{error}\n",
+                    std::time::SystemTime::now(),
+                    std::env::current_exe()
+                        .map(|p| p.display().to_string())
+                        .unwrap_or_default()
+                );
                 let saved = std::fs::write(&log, &report).is_ok()
                     || std::fs::write(std::env::temp_dir().join(ERROR_LOG_NAME), &report).is_ok();
                 if saved {
-                    set_status(&format!("Failed: {}; see {ERROR_LOG_NAME}", error.split(';').next().unwrap_or(&error).split(':').next().unwrap_or(&error)));
+                    set_status(&format!(
+                        "Failed: {}; see {ERROR_LOG_NAME}",
+                        error
+                            .split(';')
+                            .next()
+                            .unwrap_or(&error)
+                            .split(':')
+                            .next()
+                            .unwrap_or(&error)
+                    ));
                 } else {
                     set_status(&format!("Failed: {error}"));
                 }
@@ -273,26 +288,33 @@ fn start_injection() {
 }
 
 fn run_injection() -> Result<(), String> {
-    let selection=find_process::attach_or_launch(
-        ||find_process::find_existing("cs2.exe"),
-        ||{
+    let selection = find_process::attach_or_launch(
+        || find_process::find_existing("cs2.exe"),
+        || {
             PROGRESS.store(10, Ordering::Relaxed);
             set_status("Launching CS2 through Steam (-insecure)...");
             find_process::launch_cs2(Path::new(STEAM_PATH), LAUNCH_INSECURE)
         },
-        ||find_process::wait_for_process("cs2.exe",CLIENT_WAIT_MS)
+        || find_process::wait_for_process("cs2.exe", CLIENT_WAIT_MS),
     )?;
-    let pid=selection.pid;
-    PROGRESS.store(25,Ordering::Relaxed);
-    set_status(&format!("CS2 PID {pid} - {}",if selection.already_running {"attaching"}else{"started"}));
-    let process=find_process::open_process(pid)?;
+    let pid = selection.pid;
+    PROGRESS.store(25, Ordering::Relaxed);
+    set_status(&format!(
+        "CS2 PID {pid} - {}",
+        if selection.already_running {
+            "attaching"
+        } else {
+            "started"
+        }
+    ));
+    let process = find_process::open_process(pid)?;
     PROGRESS.store(35, Ordering::Relaxed);
     set_status("Waiting for client.dll...");
-    find_process::wait_for_module(pid,&process,"client.dll",CLIENT_WAIT_MS)?;
+    find_process::wait_for_module(pid, &process, "client.dll", CLIENT_WAIT_MS)?;
     PROGRESS.store(62, Ordering::Relaxed);
     set_status("Mapping wallbang.dll...");
     let bytes = dll_bytes()?;
-    let handle=process.raw();
+    let handle = process.raw();
     let image = unsafe { map::map_image(handle, &bytes) }
         .map_err(|error| format!("manual map: {error}"))?;
     PROGRESS.store(85, Ordering::Relaxed);
@@ -316,8 +338,19 @@ fn draw_frame(dl: &mut DrawList, width: f32, height: f32) {
     let logo_x = 24.0;
     let logo_y = 24.0;
     dl.rect(logo_x, logo_y, logo_size, logo_size, LOGO_BOX);
-    dl.draw_wallbang_logo(logo_x + 8.0, logo_y + 14.0, logo_size - 16.0, logo_size - 28.0);
-    dl.text_brand(logo_x + logo_size + 20.0, logo_y + 10.0, "WALLBANG", TEXT, 1.55);
+    dl.draw_wallbang_logo(
+        logo_x + 8.0,
+        logo_y + 14.0,
+        logo_size - 16.0,
+        logo_size - 28.0,
+    );
+    dl.text_brand(
+        logo_x + logo_size + 20.0,
+        logo_y + 10.0,
+        "WALLBANG",
+        TEXT,
+        1.55,
+    );
     dl.text(
         logo_x + logo_size + 20.0,
         logo_y + 46.0,
@@ -332,7 +365,13 @@ fn draw_frame(dl: &mut DrawList, width: f32, height: f32) {
     let mut tab_x = width * 0.5 - 66.0;
     for (index, label) in tabs.iter().enumerate() {
         let active = index == 0;
-        dl.text(tab_x, tab_y, label, if active { ACCENT } else { TEXT_FAINT }, 0.78);
+        dl.text(
+            tab_x,
+            tab_y,
+            label,
+            if active { ACCENT } else { TEXT_FAINT },
+            0.78,
+        );
         if active {
             dl.rect(tab_x, tab_y + 14.0, dl.text_width(label, 0.78), 1.5, ACCENT);
         }
@@ -429,13 +468,25 @@ fn main() {
                 let width = CLIENT_W.load(Ordering::Relaxed).max(320) as u32;
                 let height = CLIENT_H.load(Ordering::Relaxed).max(240) as u32;
                 if swapchain
-                    .ResizeBuffers(0, width, height, DXGI_FORMAT_UNKNOWN, DXGI_SWAP_CHAIN_FLAG(0))
+                    .ResizeBuffers(
+                        0,
+                        width,
+                        height,
+                        DXGI_FORMAT_UNKNOWN,
+                        DXGI_SWAP_CHAIN_FLAG(0),
+                    )
                     .is_ok()
                 {
                     renderer.recreate(&swapchain);
                 }
             }
-            ELAPSED_MS.store(STARTED.get().map(|s| s.elapsed().as_millis() as i32).unwrap_or(0), Ordering::Relaxed);
+            ELAPSED_MS.store(
+                STARTED
+                    .get()
+                    .map(|s| s.elapsed().as_millis() as i32)
+                    .unwrap_or(0),
+                Ordering::Relaxed,
+            );
             let width = CLIENT_W.load(Ordering::Relaxed).max(320) as f32;
             let height = CLIENT_H.load(Ordering::Relaxed).max(240) as f32;
             draw_frame(&mut draw_list, width, height);

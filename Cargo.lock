@@ -514,6 +514,7 @@ dependencies = [
  "wallbang_core",
  "wallbang_render",
  "wallbang_resources",
+ "wallbang_world_beta",
 ]
 
 [[package]]
@@ -554,8 +555,18 @@ dependencies = [
 name = "wallbang_resources"
 version = "0.1.0"
 dependencies = [
+ "image",
  "serde_json",
  "wallbang_config",
+]
+
+[[package]]
+name = "wallbang_world_beta"
+version = "0.1.0"
+dependencies = [
+ "parking_lot",
+ "wallbang_config",
+ "wallbang_core",
 ]
 
 [[package]]

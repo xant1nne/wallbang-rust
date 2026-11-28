@@ -1,6 +1,7 @@
 /target/
 **/target/
 /dist/
+src/resources/assets/*.bin
 graphify-out/cache/last_query_stamp
 $log
 *.log

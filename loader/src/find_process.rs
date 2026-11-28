@@ -18,7 +18,8 @@ use windows::{
                 TH32CS_SNAPMODULE32, TH32CS_SNAPPROCESS,
             },
             Threading::{
-                GetCurrentProcess, GetCurrentProcessId, GetExitCodeProcess, OpenProcess, OpenProcessToken, QueryFullProcessImageNameW, PROCESS_ACCESS_RIGHTS,
+                GetCurrentProcess, GetCurrentProcessId, GetExitCodeProcess, OpenProcess,
+                OpenProcessToken, QueryFullProcessImageNameW, PROCESS_ACCESS_RIGHTS,
                 PROCESS_CREATE_THREAD, PROCESS_NAME_WIN32, PROCESS_QUERY_INFORMATION,
                 PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_VM_OPERATION, PROCESS_VM_READ,
                 PROCESS_VM_WRITE,
@@ -84,9 +85,13 @@ fn elevation(process: HANDLE) -> String {
         let token = ProcessHandle(token);
         let mut value = TOKEN_ELEVATION::default();
         let mut returned = 0;
-        match GetTokenInformation(token.raw(), TokenElevation,
+        match GetTokenInformation(
+            token.raw(),
+            TokenElevation,
             Some((&mut value as *mut TOKEN_ELEVATION).cast()),
-            size_of::<TOKEN_ELEVATION>() as u32, &mut returned) {
+            size_of::<TOKEN_ELEVATION>() as u32,
+            &mut returned,
+        ) {
             Ok(()) => (value.TokenIsElevated != 0).to_string(),
             Err(e) => format!("unknown ({})", code(&e)),
         }
